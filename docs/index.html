@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mac Network Scanner</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #121821;
+    --panel-2: #18202b;
+    --line: #243040;
+    --text: #e6edf3;
+    --muted: #8b98a8;
+    --accent: #3ddc97;
+    --accent-dim: rgba(61, 220, 151, 0.14);
+    --wifi: #5aa9ff;
+    --wifi-dim: rgba(90, 169, 255, 0.14);
+    --bt: #b48cff;
+    --bt-dim: rgba(180, 140, 255, 0.14);
+    --warn: #ffc65c;
+    --warn-dim: rgba(255, 198, 92, 0.14);
+    --danger: #ff6b6b;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); }
+  body { min-height: 100vh; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 32px 20px 48px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 16px; }
+  .radar {
+    width: 52px; height: 52px; border-radius: 50%; position: relative; flex: none;
+    background:
+      radial-gradient(circle, transparent 34%, var(--line) 35%, transparent 37%),
+      radial-gradient(circle, transparent 64%, var(--line) 65%, transparent 67%),
+      var(--panel);
+    border: 1px solid var(--line); overflow: hidden;
+  }
+  .radar::after {
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(from 0deg, rgba(61,220,151,0.55), transparent 70deg, transparent);
+    animation: none;
+  }
+  .scanning .radar::after { animation: sweep 1.4s linear infinite; }
+  @keyframes sweep { to { transform: rotate(360deg); } }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 14px; margin-top: 3px; }
+
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button, select, input {
+    font: inherit; font-size: 14px; color: var(--text); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px;
+  }
+  select { cursor: pointer; }
+  button { cursor: pointer; }
+  button.primary {
+    background: var(--accent); color: #06281a; border-color: var(--accent); font-weight: 600;
+    padding: 8px 18px;
+  }
+  button.primary:disabled { opacity: 0.6; cursor: progress; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .banner {
+    margin-top: 22px; padding: 10px 14px; border-radius: 8px; font-size: 14px;
+    background: var(--warn-dim); border: 1px solid rgba(255,198,92,0.35); color: var(--warn);
+  }
+  .banner.error { background: rgba(255,107,107,0.12); border-color: rgba(255,107,107,0.35); color: var(--danger); }
+  .banner code { font-family: var(--mono); color: var(--text); }
+  .banner a { color: inherit; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 22px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .stat .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .stat .value { font-size: 28px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .stat.wifi .value { color: var(--wifi); }
+  .stat.bt .value { color: var(--bt); }
+  .stat.priv .value { color: var(--warn); }
+
+  .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 26px 0 10px; flex-wrap: wrap; }
+  .tabs { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
+  .tabs button { border: none; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 6px; }
+  .tabs button[aria-pressed="true"] { background: var(--panel-2); color: var(--text); }
+  input[type="search"] { width: 240px; }
+  .meta { color: var(--muted); font-size: 13px; }
+
+  .table { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th {
+    text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; text-transform: uppercase;
+    letter-spacing: 0.06em; padding: 11px 16px; border-bottom: 1px solid var(--line); background: var(--panel-2);
+    cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  th .arrow { opacity: 0.6; margin-left: 4px; }
+  td { padding: 11px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: rgba(255,255,255,0.02); }
+  .mono { font-family: var(--mono); font-size: 13px; }
+  .dim { color: var(--muted); }
+  .pill {
+    display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+    letter-spacing: 0.02em; white-space: nowrap;
+  }
+  .pill.wifi { background: var(--wifi-dim); color: var(--wifi); }
+  .pill.bt { background: var(--bt-dim); color: var(--bt); }
+  .pill.priv { background: var(--warn-dim); color: var(--warn); margin-left: 8px; }
+  .pill.new { background: var(--accent-dim); color: var(--accent); margin-left: 8px; }
+  .name { font-weight: 500; }
+  .empty { padding: 40px 16px; text-align: center; color: var(--muted); }
+
+  footer { margin-top: 28px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  footer code { font-family: var(--mono); color: var(--text); }
+
+  @media (max-width: 720px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    input[type="search"] { width: 100%; }
+    .hide-sm { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <header>
+    <div class="brand">
+      <div class="radar" aria-hidden="true"></div>
+      <div>
+        <h1>Mac Network Scanner</h1>
+        <div class="sub">Wi-Fi/LAN hosts and paired Bluetooth devices seen from this Mac</div>
+      </div>
+    </div>
+    <div class="controls">
+      <label class="dim" for="auto" style="font-size:13px">Auto-refresh</label>
+      <select id="auto">
+        <option value="0">Off</option>
+        <option value="30">30 s</option>
+        <option value="60">1 min</option>
+        <option value="300">5 min</option>
+      </select>
+      <button class="primary" id="scanBtn">Scan now</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <section class="stats" aria-label="Summary">
+    <div class="stat"><div class="label">Total devices</div><div class="value" id="sTotal">–</div></div>
+    <div class="stat wifi"><div class="label">Wi-Fi / LAN</div><div class="value" id="sWifi">–</div></div>
+    <div class="stat bt"><div class="label">Bluetooth</div><div class="value" id="sBt">–</div></div>
+    <div class="stat priv"><div class="label">Private MACs</div><div class="value" id="sPriv">–</div></div>
+  </section>
+
+  <div class="toolbar">
+    <div class="tabs" role="group" aria-label="Filter by type">
+      <button data-filter="all" aria-pressed="true">All</button>
+      <button data-filter="Wi-Fi" aria-pressed="false">Wi-Fi</button>
+      <button data-filter="Bluetooth" aria-pressed="false">Bluetooth</button>
+    </div>
+    <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap">
+      <span class="meta" id="meta">Not scanned yet</span>
+      <input type="search" id="search" placeholder="Filter by name, IP or MAC" aria-label="Filter devices">
+    </div>
+  </div>
+
+  <div class="table">
+    <table>
+      <thead>
+        <tr>
+          <th data-sort="type">Type<span class="arrow"></span></th>
+          <th data-sort="name">Name<span class="arrow"></span></th>
+          <th data-sort="ip">IP address<span class="arrow"></span></th>
+          <th data-sort="mac">MAC / address<span class="arrow"></span></th>
+        </tr>
+      </thead>
+      <tbody id="rows">
+        <tr><td colspan="4" class="empty">Press <strong>Scan now</strong> to look for devices.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <footer>
+    Wi-Fi results come from a ping sweep of the local /24 followed by <code>arp -a</code>.
+    Bluetooth results come from <code>system_profiler SPBluetoothDataType</code>, which lists paired devices only.
+    “Private MAC” means the address has the locally-administered bit set, as used by phones and laptops
+    that randomize their Wi-Fi address.
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // Demo mode: GitHub Pages, opened as a file, or ?demo in the URL.
+  var params = new URLSearchParams(location.search);
+  var DEMO = params.has("demo") || location.protocol === "file:" || /github\.io$/.test(location.hostname);
+
+  // Invented sample data for the demo; not a real network.
+  var SAMPLE = {
+    durationMs: 4210,
+    devices: [
+      { type: "Wi-Fi", name: "router.home.local", ip: "192.168.1.1", mac: "a4:91:b1:0c:22:10", privateMac: false },
+      { type: "Wi-Fi", name: "office-printer.home.local", ip: "192.168.1.23", mac: "3c:2a:f4:81:5e:07", privateMac: false },
+      { type: "Wi-Fi", name: "living-room-tv.home.local", ip: "192.168.1.57", mac: "f0:b3:ec:44:19:c2", privateMac: false },
+      { type: "Wi-Fi", name: "Unknown Wi-Fi Device", ip: "192.168.1.104", mac: "6e:1f:83:d2:7a:4b", privateMac: true },
+      { type: "Wi-Fi", name: "Unknown Wi-Fi Device", ip: "192.168.1.131", mac: "22:c5:9e:10:b8:f3", privateMac: true },
+      { type: "Wi-Fi", name: "nas.home.local", ip: "192.168.1.200", mac: "00:11:32:7e:5d:a9", privateMac: false },
+      { type: "Wi-Fi", name: "Unknown Wi-Fi Device", ip: "192.168.1.212", mac: "b8:27:eb:3f:60:1d", privateMac: false },
+      { type: "Bluetooth", name: "Wireless Headphones", ip: null, mac: "4C:87:5D:2A:91:E0", privateMac: false },
+      { type: "Bluetooth", name: "Magic Keyboard", ip: null, mac: "F0:18:98:6B:3C:52", privateMac: false },
+      { type: "Bluetooth", name: "Trackpad", ip: null, mac: "AC:07:5F:11:D4:8E", privateMac: false }
+    ]
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { devices: [], seen: null, filter: "all", query: "", sortKey: "type", sortDir: 1, timer: null, busy: false };
+
+  function ipKey(ip) {
+    if (!ip) return Infinity;
+    return ip.split(".").reduce(function (acc, o) { return acc * 256 + Number(o); }, 0);
+  }
+  // Wi-Fi before Bluetooth, then by IP (numeric), then by name.
+  function typeKey(d) {
+    var ip = d.ip ? String(ipKey(d.ip)).padStart(12, "0") : "~";
+    return (d.type === "Wi-Fi" ? "0" : "1") + ip + (d.name || "").toLowerCase();
+  }
+  function deviceKey(d) { return d.type + "|" + (d.mac || "").toLowerCase(); }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function showBanner(html, isError) {
+    var b = $("banner");
+    b.innerHTML = html;
+    b.className = "banner" + (isError ? " error" : "");
+    b.hidden = false;
+  }
+
+  function render() {
+    var d = state.devices;
+    $("sTotal").textContent = d.length;
+    $("sWifi").textContent = d.filter(function (x) { return x.type === "Wi-Fi"; }).length;
+    $("sBt").textContent = d.filter(function (x) { return x.type === "Bluetooth"; }).length;
+    $("sPriv").textContent = d.filter(function (x) { return x.privateMac; }).length;
+
+    var q = state.query.toLowerCase();
+    var list = d.filter(function (x) {
+      if (state.filter !== "all" && x.type !== state.filter) return false;
+      if (!q) return true;
+      return [x.name, x.ip, x.mac].some(function (v) { return v && v.toLowerCase().indexOf(q) !== -1; });
+    });
+
+    var k = state.sortKey, dir = state.sortDir;
+    list.sort(function (a, b) {
+      var av, bv;
+      if (k === "ip") { av = ipKey(a.ip); bv = ipKey(b.ip); }
+      else if (k === "type") { av = typeKey(a); bv = typeKey(b); }
+      else { av = (a[k] || "").toLowerCase(); bv = (b[k] || "").toLowerCase(); }
+      return av < bv ? -dir : av > bv ? dir : 0;
+    });
+
+    document.querySelectorAll("th").forEach(function (th) {
+      th.querySelector(".arrow").textContent = th.dataset.sort === k ? (dir > 0 ? "▲" : "▼") : "";
+    });
+
+    if (!list.length) {
+      $("rows").innerHTML = '<tr><td colspan="4" class="empty">' +
+        (d.length ? "No devices match this filter." : "No devices found.") + "</td></tr>";
+      return;
+    }
+
+    $("rows").innerHTML = list.map(function (x) {
+      var typeCls = x.type === "Wi-Fi" ? "wifi" : "bt";
+      var isNew = state.seen && !state.seen.has(deviceKey(x));
+      var unknown = x.name === "Unknown Wi-Fi Device";
+      return "<tr>" +
+        '<td><span class="pill ' + typeCls + '">' + esc(x.type) + "</span></td>" +
+        '<td><span class="name' + (unknown ? " dim" : "") + '">' + esc(x.name) + "</span>" +
+          (isNew ? '<span class="pill new">new</span>' : "") + "</td>" +
+        '<td class="mono">' + (x.ip ? esc(x.ip) : '<span class="dim">—</span>') + "</td>" +
+        '<td class="mono">' + esc(x.mac || "") +
+          (x.privateMac ? '<span class="pill priv" title="Locally administered (randomized) address">private</span>' : "") +
+        "</td></tr>";
+    }).join("");
+  }
+
+  function applyResult(data) {
+    // Remember what was there before so new arrivals can be flagged.
+    if (state.devices.length) state.seen = new Set(state.devices.map(deviceKey));
+    state.devices = data.devices || [];
+    var when = data.scannedAt ? new Date(data.scannedAt) : new Date();
+    $("meta").textContent = "Last scan " + when.toLocaleTimeString() +
+      (data.durationMs != null ? " · " + (data.durationMs / 1000).toFixed(1) + " s" : "");
+    render();
+  }
+
+  function scan() {
+    if (state.busy) return;
+    state.busy = true;
+    $("scanBtn").disabled = true;
+    $("scanBtn").textContent = "Scanning…";
+    $("app").classList.add("scanning");
+
+    var done = function () {
+      state.busy = false;
+      $("scanBtn").disabled = false;
+      $("scanBtn").textContent = "Scan now";
+      $("app").classList.remove("scanning");
+    };
+
+    if (DEMO) {
+      setTimeout(function () {
+        var copy = JSON.parse(JSON.stringify(SAMPLE));
+        copy.scannedAt = new Date().toISOString();
+        applyResult(copy);
+        done();
+      }, 1200);
+      return;
+    }
+
+    fetch("/api/scan", { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (data) { $("banner").hidden = true; applyResult(data); })
+      .catch(function (err) {
+        showBanner("Scan failed (" + esc(err.message) + "). Is the scanner running? Start it with " +
+          "<code>java -cp out NetworkScannerApp --web</code>, or <a href=\"?demo\">view demo data</a>.", true);
+      })
+      .then(done);
+  }
+
+  // Wire up controls
+  $("scanBtn").addEventListener("click", scan);
+  $("search").addEventListener("input", function (e) { state.query = e.target.value; render(); });
+  document.querySelectorAll(".tabs button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      state.filter = b.dataset.filter;
+      document.querySelectorAll(".tabs button").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+      render();
+    });
+  });
+  document.querySelectorAll("th").forEach(function (th) {
+    th.addEventListener("click", function () {
+      var k = th.dataset.sort;
+      state.sortDir = state.sortKey === k ? -state.sortDir : 1;
+      state.sortKey = k;
+      render();
+    });
+  });
+  $("auto").addEventListener("change", function (e) {
+    clearInterval(state.timer);
+    var s = Number(e.target.value);
+    if (s > 0) state.timer = setInterval(scan, s * 1000);
+  });
+
+  if (DEMO) {
+    showBanner("Demo mode with invented sample data. Clone the repo and run it on a Mac to scan your own network.", false);
+  }
+  scan();
+})();
+</script>
+</body>
+</html>
