@@ -72,7 +72,7 @@ The dashboard has summary counts, Wi-Fi/Bluetooth filters, search, sortable colu
 
 ### GitHub Pages demo
 
-The page switches to demo mode (invented sample data, clearly labeled) when it's served from `*.github.io`, opened as a local file, or loaded with `?demo`. To publish it, go to **Settings → Pages**, set Source to *Deploy from a branch*, and choose `main` and `/docs`.
+The page switches to demo mode (invented sample data, clearly labeled) when it's served from `*.github.io`, opened as a local file, or loaded with `?demo`. To publish it, go to **Settings → Pages**, set Source to *Deploy from a branch*, and choose `master` and `/docs`.
 
 ## Limitations
 
