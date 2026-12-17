@@ -1,0 +1,44 @@
+{% extends "devices/base.html" %}
+{% load humanize %}
+{% block title %}{{ device.display_name }} · Scan History{% endblock %}
+{% block heading %}<span class="dot{% if online %} on{% endif %}" style="vertical-align:3px;margin-right:10px"></span>{{ device.display_name }}{% endblock %}
+{% block subheading %}{% if online %}Online now{% else %}Last seen {{ device.last_seen|naturaltime }}{% endif %} · first seen {{ device.first_seen|date:"M j, Y H:i" }}{% endblock %}
+
+{% block content %}
+<section class="stats" aria-label="Device summary">
+  <div class="stat"><div class="label">Type</div>
+    <div class="value" style="font-size:20px;margin-top:10px"><span class="pill {% if device.kind == 'Wi-Fi' %}wifi{% else %}bt{% endif %}" style="font-size:14px">{{ device.kind }}</span></div></div>
+  <div class="stat"><div class="label">Last IP</div><div class="value mono" style="font-size:20px;margin-top:10px">{{ device.last_ip|default:"—" }}</div></div>
+  <div class="stat"><div class="label">MAC / address</div><div class="value mono" style="font-size:17px;margin-top:10px">{{ device.mac }}</div>
+    <div class="note">{% if device.private_mac %}private (randomized){% else %}factory address{% endif %}</div></div>
+  <div class="stat"><div class="label">Times seen</div><div class="value">{{ sighting_count }}</div><div class="note">scans that found it</div></div>
+</section>
+
+<h2>Name</h2>
+<form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+  {% csrf_token %}
+  <input type="text" name="label" value="{{ device.label }}" maxlength="100" placeholder="Your name for this device" style="width:300px" aria-label="Device name">
+  <button type="submit">Save</button>
+  <span class="dim" style="font-size:13px">Reported name: {{ device.name|default:"none" }}</span>
+</form>
+
+<h2>Presence · last {{ strip_count }} scans</h2>
+<div class="panel" style="padding:16px">
+  <div class="strip wide">{% for c in strip %}<span class="{{ c.state }}" title="{{ c.time|date:'M j H:i' }}: {{ c.state }}"></span>{% endfor %}</div>
+  {% if strip %}<div class="legend" style="justify-content:space-between"><span>{{ strip.0.time|date:"M j H:i" }}</span>{% with newest=strip|last %}<span>{{ newest.time|date:"M j H:i" }}</span>{% endwith %}</div>{% endif %}
+</div>
+
+<h2>Events</h2>
+<div class="panel">
+  <table>
+    <thead><tr><th style="width:220px">When</th><th>Event</th></tr></thead>
+    <tbody>
+    {% for e in events %}
+      <tr><td class="nowrap dim">{{ e.time|date:"M j, Y H:i" }}</td><td class="ev-{{ e.kind }}">{{ e.text }}</td></tr>
+    {% empty %}
+      <tr><td colspan="2" class="empty">No events yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

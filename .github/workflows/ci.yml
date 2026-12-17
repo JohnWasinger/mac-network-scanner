@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  java:
+    name: Java build (Java 8 API)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      # --release 8 fails the build if code uses anything newer than Java 8,
+      # so the scanner keeps running on older Macs.
+      - name: Compile
+        run: |
+          mkdir -p out
+          javac --release 8 -Xlint:-options -d out src/*.java
+          cp docs/index.html out/
+      - name: Smoke test the web server
+        run: |
+          java -cp out NetworkScannerApp --web 8080 &
+          sleep 3
+          curl -sf http://localhost:8080/ | grep -q "Mac Network Scanner"
+          curl -sf http://localhost:8080/api/scan | grep -q '"devices"'
+
+  django:
+    name: Django tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.8", "3.12"]
+    defaults:
+      run:
+        working-directory: history
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python }}
+          activate-environment: true
+      - name: Install
+        run: uv pip install -r requirements.txt
+      - name: Migrations are up to date
+        run: python manage.py makemigrations --check --dry-run
+      - name: Tests
+        run: python manage.py test -v 2

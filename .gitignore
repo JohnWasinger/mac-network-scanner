@@ -4,3 +4,9 @@ out/
 .idea/
 *.iml
 .vscode/
+
+# Django
+history/db.sqlite3
+__pycache__/
+*.pyc
+.venv/

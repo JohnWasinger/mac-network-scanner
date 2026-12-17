@@ -1,6 +1,8 @@
 # Mac Network Scanner
 
-A small, dependency-free Java tool that lists the devices on your local Wi-Fi/LAN and the Bluetooth devices paired with your Mac. You can use it from the terminal or through a local web UI.
+[![CI](https://github.com/JohnWasinger/mac-network-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/JohnWasinger/mac-network-scanner/actions/workflows/ci.yml)
+
+A small, dependency-free Java tool that lists the devices on your local Wi-Fi/LAN and the Bluetooth devices paired with your Mac. You can use it from the terminal or through a local web UI. An optional Django companion app ([Scan history](#scan-history-django)) records every scan, so you can see when each device joins and leaves the network.
 
 ![Web UI screenshot](docs/screenshot.png)
 
@@ -74,6 +76,63 @@ The dashboard has summary counts, Wi-Fi/Bluetooth filters, search, sortable colu
 
 The page switches to demo mode (invented sample data, clearly labeled) when it's served from `*.github.io`, opened as a local file, or loaded with `?demo`. To publish it, go to **Settings → Pages**, set Source to *Deploy from a branch*, and choose `master` and `/docs`.
 
+## Scan history (Django)
+
+The Java tool shows the network right now. The `history/` app polls the Java tool's JSON API on a timer and stores every result in a database. It answers questions a single scan can't: when did the phone leave, what's new on the network today, and which devices are always present.
+
+![Scan history dashboard](docs/history-dashboard.png)
+
+```
+ Java scanner (--web)          Django app (history/)
+ ping sweep + arp -a   JSON   poll_scanner  ->  SQLite / PostgreSQL
+ system_profiler       ---->  (every 60 s)       Scan, Device, Sighting
+ GET /api/scan                                   dashboard, device pages, admin
+```
+
+The two sides are split deliberately. Java does the OS-level scanning and exposes a small JSON contract. Python handles storage and history. Neither side imports the other.
+
+**Features**
+- Dashboard with online/offline status, a presence strip for each device across the last 48 scans, and filters by type and text
+- A page for each device with a longer presence strip, a join/leave/IP-change event log, and a field for giving it your own name (for example "John's iPhone")
+- Devices seen for the first time are flagged as **new**, and the poller prints them as it finds them
+- Failed polls (scanner not running, timeout) are recorded, so gaps show up in the history instead of looking like devices leaving
+- The Django admin site, for browsing raw scans and sightings
+
+**Run it** (Python 3.8+; on Python 3.8 or 3.9, pip installs Django 4.2 instead of 5.x)
+
+```sh
+cd history
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+export SCANHISTORY_TZ=America/Denver        # show times in your zone (default UTC)
+
+# terminal 1: the Java scanner
+(cd .. && ./build.sh && java -cp out NetworkScannerApp --web)
+
+# terminal 2: record a scan every 60 seconds
+python manage.py poll_scanner               # --interval 300, --once, --url ...
+
+# terminal 3: the history UI at http://localhost:8000
+python manage.py runserver
+```
+
+To try the UI without scanning anything, load invented history with `python manage.py seed_demo`. For the admin site, create a login with `python manage.py createsuperuser`. To use PostgreSQL instead of SQLite, set `POSTGRES_DB` (plus `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`) and `pip install psycopg`.
+
+![Device history page](docs/history-device.png)
+
+## Testing and CI
+
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push:
+- **Java:** compiles with `javac --release 8`, so any API newer than Java 8 fails the build, then starts the web server and checks `/` and `/api/scan`.
+- **Django:** runs the test suite on Python 3.8 (Django 4.2) and 3.12 (Django 5.x), and fails if a model change has no migration.
+
+The Django tests cover parsing Java's nanosecond timestamps, de-duplicating devices across scans, presence strips, the event log, the views, and `poll_scanner` against a stand-in HTTP server.
+
+```sh
+cd history && python manage.py test
+```
+
 ## Limitations
 
 - **Bluetooth shows paired devices only.** `system_profiler` doesn't discover nearby unpaired devices. That would need CoreBluetooth, and even then macOS exposes per-Mac UUIDs instead of real addresses.
@@ -93,4 +152,13 @@ src/
 docs/
   index.html               web UI (also the GitHub Pages demo)
 build.sh
+history/                   Django scan-history app
+  devices/models.py        Scan, Device, Sighting
+  devices/ingest.py        turns /api/scan JSON into rows
+  devices/views.py         dashboard, device page, presence and events
+  devices/management/commands/
+    poll_scanner.py        polls the Java API on a timer
+    seed_demo.py           loads invented history for trying the UI
+  devices/tests.py
+.github/workflows/ci.yml   Java + Django CI
 ```

@@ -1,0 +1,3 @@
+# Django 5.x needs Python 3.10+. On older Pythons (e.g. 3.8 on macOS Catalina)
+# pip falls back to Django 4.2, which this app also supports.
+Django>=4.2,<6

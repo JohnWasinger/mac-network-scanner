@@ -1,0 +1,88 @@
+{% extends "devices/base.html" %}
+{% load humanize %}
+{% block head %}<meta http-equiv="refresh" content="60">{% endblock %}
+{% block subheading %}Devices seen by the Mac Network Scanner over time{% if latest %} · last scan {{ latest.started_at|naturaltime }}{% endif %}{% endblock %}
+
+{% block content %}
+{% if not last_attempt %}
+  <div class="banner warn">No scans recorded yet. Start the Java scanner with <code>java -cp out NetworkScannerApp --web</code>,
+    then run <code>python manage.py poll_scanner</code>.</div>
+{% elif not last_attempt.ok %}
+  <div class="banner err">The last scan attempt ({{ last_attempt.started_at|naturaltime }}) failed: {{ last_attempt.error|truncatechars:160 }}</div>
+{% endif %}
+
+<section class="stats" aria-label="Summary">
+  <div class="stat"><div class="label">Online now</div><div class="value" style="color:var(--accent)">{{ stats.online }}</div>
+    <div class="note">in the latest scan</div></div>
+  <div class="stat"><div class="label">Known devices</div><div class="value">{{ stats.known }}</div>
+    <div class="note">seen at least once</div></div>
+  <div class="stat"><div class="label">New in 24 h</div><div class="value" style="color:var(--warn)">{{ stats.new_24h }}</div>
+    <div class="note">first seen today</div></div>
+  <div class="stat"><div class="label">Scans recorded</div><div class="value">{{ stats.scans }}</div>
+    <div class="note">{% if stats.failed %}{{ stats.failed }} failed{% else %}none failed{% endif %}</div></div>
+</section>
+
+<div class="toolbar">
+  <div class="tabs" role="group" aria-label="Filter by type">
+    <a href="?{% if query %}q={{ query|urlencode }}{% endif %}" class="{% if not kind %}active{% endif %}">All</a>
+    <a href="?type=wifi{% if query %}&q={{ query|urlencode }}{% endif %}" class="{% if kind == 'wifi' %}active{% endif %}">Wi-Fi</a>
+    <a href="?type=bluetooth{% if query %}&q={{ query|urlencode }}{% endif %}" class="{% if kind == 'bluetooth' %}active{% endif %}">Bluetooth</a>
+  </div>
+  <form method="get">
+    {% if kind %}<input type="hidden" name="type" value="{{ kind }}">{% endif %}
+    <input type="search" name="q" value="{{ query }}" placeholder="Filter by name, IP or MAC" aria-label="Filter devices">
+  </form>
+</div>
+
+<div class="panel">
+  <table>
+    <thead>
+      <tr>
+        <th></th>
+        <th>Device</th>
+        <th>Type</th>
+        <th>Last IP</th>
+        <th class="hide-sm">MAC / address</th>
+        <th>Last {{ strip_count }} scans</th>
+        <th class="hide-sm">First seen</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for row in rows %}
+      {% with d=row.device %}
+      <tr>
+        <td><span class="dot{% if row.online %} on{% endif %}" title="{% if row.online %}Online{% else %}Last seen {{ d.last_seen|naturaltime }}{% endif %}"></span></td>
+        <td class="name">
+          <a href="{% url 'device_detail' d.pk %}" style="text-decoration:none"><strong style="font-weight:500">{{ d.display_name }}</strong></a>
+          {% if row.is_new %} <span class="pill new">new</span>{% endif %}
+          {% if d.label and d.name %}<div class="dim" style="font-size:12px">{{ d.name }}</div>{% endif %}
+        </td>
+        <td><span class="pill {% if d.kind == 'Wi-Fi' %}wifi{% else %}bt{% endif %}">{{ d.kind }}</span></td>
+        <td class="mono nowrap">{{ d.last_ip|default:"—" }}</td>
+        <td class="mono hide-sm nowrap">{{ d.mac }}{% if d.private_mac %} <span class="pill priv" title="Randomized (locally administered) address">private</span>{% endif %}</td>
+        <td>
+          <div class="strip" aria-label="Presence over the last {{ strip_count }} scans">
+            {% for c in row.strip %}<span class="{{ c.state }}" title="{{ c.time|date:'M j H:i' }}: {{ c.state }}"></span>{% endfor %}
+          </div>
+        </td>
+        <td class="dim hide-sm nowrap">{{ d.first_seen|naturaltime }}</td>
+      </tr>
+      {% endwith %}
+    {% empty %}
+      <tr><td colspan="7" class="empty">{% if query or kind %}No devices match this filter.{% else %}No devices recorded yet.{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<div class="legend">
+  <span><i style="background:var(--accent)"></i>seen</span>
+  <span><i style="background:#2b3644"></i>not seen</span>
+  <span><i style="background:var(--danger);opacity:.55"></i>scan failed</span>
+  <span>Oldest scan on the left. Page refreshes every minute.</span>
+</div>
+
+<footer>
+  Devices with a <span class="pill priv">private</span> address may reappear as a new device if the phone or laptop rotates its randomized MAC.
+  Give devices your own names on their detail pages.
+</footer>
+{% endblock %}
